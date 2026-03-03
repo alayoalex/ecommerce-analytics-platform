@@ -1,0 +1,48 @@
+"""
+DAG: Medallion Transform — Daily at 02:00 UTC.
+
+Chains: Raw→Bronze → Bronze→Silver (sequential dependency).
+"""
+
+from datetime import datetime, timedelta
+
+from airflow import DAG
+from airflow.operators.bash import BashOperator
+
+default_args = {
+    "owner": "data-engineering",
+    "depends_on_past": False,
+    "email_on_failure": False,
+    "retries": 1,
+    "retry_delay": timedelta(minutes=10),
+}
+
+SPARK_SUBMIT = (
+    "spark-submit "
+    "--master spark://spark-master:7077 "
+    "--deploy-mode client "
+    "--conf spark.driver.memory=2g "
+    "--conf spark.executor.memory=2g "
+)
+
+with DAG(
+    dag_id="dag_medallion_transform",
+    default_args=default_args,
+    description="Daily medallion pipeline: Raw→Bronze→Silver",
+    schedule_interval="0 2 * * *",
+    start_date=datetime(2024, 1, 1),
+    catchup=False,
+    tags=["spark", "medallion", "etl"],
+) as dag:
+
+    raw_to_bronze = BashOperator(
+        task_id="raw_to_bronze",
+        bash_command=f"{SPARK_SUBMIT} /opt/spark-jobs/raw_to_bronze.py",
+    )
+
+    bronze_to_silver = BashOperator(
+        task_id="bronze_to_silver",
+        bash_command=f"{SPARK_SUBMIT} /opt/spark-jobs/bronze_to_silver.py",
+    )
+
+    raw_to_bronze >> bronze_to_silver

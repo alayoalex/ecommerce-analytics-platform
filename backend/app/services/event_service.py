@@ -48,6 +48,7 @@ async def track_event(db: AsyncSession, user_id: int | None, event_data: EventCr
     db.add(event)
     await db.flush()
 
+    # TODO: Batching and retry logic for Kafka to handle high throughput and transient failures
     # Also publish to Kafka for real-time processing
     if _kafka_producer:
         try:

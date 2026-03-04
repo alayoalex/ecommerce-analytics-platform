@@ -138,7 +138,9 @@ services:
   # 🔄 Debezium — CDC Connector for PostgreSQL
   # ============================================================
   debezium:
-    image: debezium/connect:2.5
+    build:
+      context: ./infra/debezium
+      dockerfile: Dockerfile
     ports:
       - "8083:8083"
     environment:
@@ -149,6 +151,9 @@ services:
       BOOTSTRAP_SERVERS: kafka:29092
       CONNECT_KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
       CONNECT_VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      # S3 Sink Connector needs MinIO credentials
+      AWS_ACCESS_KEY_ID: minioadmin
+      AWS_SECRET_ACCESS_KEY: minioadmin
     depends_on:
       kafka:
         condition: service_healthy
@@ -156,6 +161,7 @@ services:
         condition: service_healthy
     volumes:
       - ./infra/debezium/register-connector.json:/kafka/register-connector.json
+      - ./infra/debezium/register-s3-sink.json:/kafka/register-s3-sink.json
     networks:
       - ecommerce-net
     restart: unless-stopped

@@ -1,65 +1,88 @@
 """Sales Overview: Revenue, AOV, Top Products."""
 
-import os
-
 import pandas as pd
 import plotly.express as px
-import plotly.graph_objects as go
 import streamlit as st
-from sqlalchemy import create_engine, text
+
+from gold_reader import read_gold_or_fallback, show_data_source_badge
 
 st.set_page_config(page_title="Sales Overview", page_icon="📈", layout="wide")
 st.title("📈 Sales Overview")
 
-POSTGRES_URL = os.getenv("POSTGRES_URL", "postgresql://ecommerce:ecommerce@localhost:5432/ecommerce")
-engine = create_engine(POSTGRES_URL)
+# ── Fallback queries (same logic as Gold tables but from PostgreSQL) ──
+
+PG_SALES = """
+    SELECT
+        DATE(o.created_at) AS sale_date,
+        COUNT(DISTINCT o.order_id) AS order_count,
+        SUM(oi.unit_price * oi.quantity) AS revenue,
+        COUNT(DISTINCT o.user_id) AS unique_buyers,
+        SUM(oi.quantity) AS units_sold
+    FROM orders o
+    JOIN order_items oi ON o.order_id = oi.order_id
+    GROUP BY DATE(o.created_at)
+    ORDER BY sale_date
+"""
+
+PG_TOP_PRODUCTS = """
+    SELECT
+        p.product_name,
+        p.department_id,
+        SUM(oi.unit_price * oi.quantity) AS revenue,
+        SUM(oi.quantity) AS units_sold,
+        COUNT(DISTINCT oi.order_id) AS order_count
+    FROM order_items oi
+    JOIN products p ON oi.product_id = p.product_id
+    GROUP BY p.product_name, p.department_id
+    ORDER BY revenue DESC
+    LIMIT 20
+"""
 
 
 @st.cache_data(ttl=300)
 def load_sales_data():
-    """Load sales metrics from PostgreSQL (fallback when Gold layer isn't populated yet)."""
-    query = text("""
-        SELECT
-            DATE(o.created_at) AS sale_date,
-            COUNT(DISTINCT o.order_id) AS order_count,
-            SUM(oi.unit_price * oi.quantity) AS revenue,
-            COUNT(DISTINCT o.user_id) AS unique_buyers,
-            SUM(oi.quantity) AS units_sold
-        FROM orders o
-        JOIN order_items oi ON o.order_id = oi.order_id
-        GROUP BY DATE(o.created_at)
-        ORDER BY sale_date
-    """)
-    with engine.connect() as conn:
-        return pd.read_sql(query, conn)
+    df, source = read_gold_or_fallback("fact_sales", PG_SALES)
+    if source == "iceberg" and not df.empty:
+        # Aggregate from Gold grain (product × day) to daily totals
+        df = (
+            df.groupby("sale_date")
+            .agg(
+                order_count=("order_count", "sum"),
+                revenue=("revenue", "sum"),
+                unique_buyers=("unique_buyers", "sum"),
+                units_sold=("units_sold", "sum"),
+            )
+            .reset_index()
+            .sort_values("sale_date")
+        )
+    return df, source
 
 
 @st.cache_data(ttl=300)
 def load_top_products():
-    query = text("""
-        SELECT
-            p.product_name,
-            p.department_id,
-            SUM(oi.unit_price * oi.quantity) AS revenue,
-            SUM(oi.quantity) AS units_sold,
-            COUNT(DISTINCT oi.order_id) AS order_count
-        FROM order_items oi
-        JOIN products p ON oi.product_id = p.product_id
-        GROUP BY p.product_name, p.department_id
-        ORDER BY revenue DESC
-        LIMIT 20
-    """)
-    with engine.connect() as conn:
-        return pd.read_sql(query, conn)
+    df, source = read_gold_or_fallback("fact_sales", PG_TOP_PRODUCTS)
+    if source == "iceberg" and not df.empty:
+        df = (
+            df.groupby(["product_name", "department_id"])
+            .agg(
+                revenue=("revenue", "sum"),
+                units_sold=("units_sold", "sum"),
+                order_count=("order_count", "sum"),
+            )
+            .reset_index()
+            .nlargest(20, "revenue")
+        )
+    return df, source
 
 
-# Load data
-sales_df = load_sales_data()
-top_products = load_top_products()
+sales_df, sales_src = load_sales_data()
+top_products, products_src = load_top_products()
 
 if sales_df.empty:
     st.warning("No sales data available yet. Run the seed script and create some orders.")
     st.stop()
+
+show_data_source_badge(sales_src)
 
 # KPI cards
 total_revenue = sales_df["revenue"].sum()

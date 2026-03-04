@@ -24,7 +24,8 @@ st.sidebar.title("📊 Analytics")
 st.sidebar.markdown("---")
 st.sidebar.info(
     "Navigate using the pages above.\n\n"
-    "Data flows: PostgreSQL → Kafka → MinIO → Spark → Iceberg → here"
+    "Data source: **Gold Iceberg tables** (Nessie/MinIO)\n\n"
+    "Fallback: PostgreSQL (when Gold layer is not yet populated)"
 )
 
 st.title("E-Commerce Analytics Platform")

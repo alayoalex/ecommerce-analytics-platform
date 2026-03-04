@@ -1,5 +1,5 @@
 """
-DAG: CDC Sync — Hourly trigger of Debezium connector health check and Kafka→S3 sink.
+DAG: CDC Sync — Hourly trigger of Debezium connector health check and Kafka → S3 sink.
 
 Ensures CDC pipeline is active and data is flowing from PostgreSQL → Kafka → MinIO (s3://raw).
 """

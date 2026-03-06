@@ -19,7 +19,7 @@ default_args = {
 }
 
 SPARK_SUBMIT = (
-    "spark-submit "
+    "$SPARK_HOME/bin/spark-submit "
     "--master spark://spark-master:7077 "
     "--deploy-mode client "
     "--conf spark.driver.memory=2g "

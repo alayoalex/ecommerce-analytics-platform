@@ -5,7 +5,9 @@
 version: "3.9"
 
 x-spark-common: &spark-common
-  image: apache/spark:3.5.4
+  build:
+    context: ./spark
+    dockerfile: Dockerfile
   environment: &spark-env
     SPARK_MASTER: spark://spark-master:7077
     SPARK_WORKER_MEMORY: 2G
@@ -13,6 +15,8 @@ x-spark-common: &spark-common
     AWS_ACCESS_KEY_ID: minioadmin
     AWS_SECRET_ACCESS_KEY: minioadmin
     AWS_REGION: us-east-1
+    PYSPARK_PYTHON: /opt/conda/bin/python
+    PYSPARK_DRIVER_PYTHON: /opt/conda/bin/python
   networks:
     - ecommerce-net
 
@@ -234,7 +238,9 @@ services:
   # ⚙️ Apache Spark 3.5 — Master + Workers
   # ============================================================
   spark-master:
-    image: apache/spark:3.5.4
+    build:
+      context: ./spark
+      dockerfile: Dockerfile
     ports:
       - "8080:8080"   # Spark UI
       - "7077:7077"   # Spark Master
@@ -282,6 +288,8 @@ services:
       SPARK_HOME: /home/airflow/.local/lib/python3.11/site-packages/pyspark
       SPARK_CONF_DIR: /opt/spark/conf
       SPARK_MASTER: spark://spark-master:7077
+      PYSPARK_PYTHON: /opt/conda/bin/python
+      PYSPARK_DRIVER_PYTHON: python3
       # MinIO connection
       AWS_ACCESS_KEY_ID: minioadmin
       AWS_SECRET_ACCESS_KEY: minioadmin

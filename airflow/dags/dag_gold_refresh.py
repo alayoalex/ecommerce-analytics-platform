@@ -18,12 +18,22 @@ default_args = {
     "retry_delay": timedelta(minutes=10),
 }
 
+ICEBERG_PACKAGES = ",".join([
+    "org.apache.iceberg:iceberg-spark-runtime-3.5_2.12:1.5.2",
+    "org.projectnessie.nessie-integrations:nessie-spark-extensions-3.5_2.12:0.77.1",
+    "org.apache.hadoop:hadoop-aws:3.3.4",
+    "software.amazon.awssdk:bundle:2.24.8",
+])
+
 SPARK_SUBMIT = (
     "$SPARK_HOME/bin/spark-submit "
     "--master spark://spark-master:7077 "
     "--deploy-mode client "
     "--conf spark.driver.memory=2g "
     "--conf spark.executor.memory=2g "
+    "--conf spark.pyspark.python=/opt/conda/bin/python "
+    "--conf spark.pyspark.driver.python=python3 "
+    f"--packages {ICEBERG_PACKAGES} "
 )
 
 with DAG(

@@ -14,11 +14,14 @@ spark = (
     .getOrCreate()
 )
 
+# Ensure Bronze namespace exists in Nessie catalog
+spark.sql("CREATE NAMESPACE IF NOT EXISTS nessie.bronze")
+
 # Tables to process from CDC
 CDC_TABLES = ["users", "products", "orders", "order_items", "user_events", "inventory_movements"]
 
 for table_name in CDC_TABLES:
-    raw_path = f"s3a://raw/ecommerce.public.{table_name}/"
+    raw_path = f"s3a://raw/topics/ecommerce.public.{table_name}/"
 
     try:
         raw_df = spark.read.json(raw_path)

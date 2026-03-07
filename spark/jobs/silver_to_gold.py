@@ -20,12 +20,27 @@ spark = (
     .getOrCreate()
 )
 
-# ── Read Silver Tables ──
+# Ensure Gold namespace exists in Nessie catalog
+spark.sql("CREATE NAMESPACE IF NOT EXISTS nessie.gold")
+
+
+def try_load(table_path):
+    """Try to load an Iceberg table, return None if it doesn't exist."""
+    try:
+        return spark.read.format("iceberg").load(table_path)
+    except Exception as e:
+        print(f"Skipping {table_path}: {e}")
+        return None
+
+
+# ── Read Silver Tables (core — required) ──
 fact_orders = spark.read.format("iceberg").load("nessie.silver.fact_order_items")
 dim_users = spark.read.format("iceberg").load("nessie.silver.dim_users")
 dim_products = spark.read.format("iceberg").load("nessie.silver.dim_products_history")
-fact_events = spark.read.format("iceberg").load("nessie.silver.fact_user_events")
-fact_inventory = spark.read.format("iceberg").load("nessie.silver.fact_inventory")
+
+# ── Read Silver Tables (optional — may not have data yet) ──
+fact_events = try_load("nessie.silver.fact_user_events")
+fact_inventory = try_load("nessie.silver.fact_inventory")
 
 # ══════════════════════════════════════════════════════════
 # GOLD 1: fact_sales — Revenue aggregated by product × day
@@ -47,23 +62,26 @@ fact_sales.writeTo("nessie.gold.fact_sales").using("iceberg").partitionedBy(F.mo
 print(f"Gold: fact_sales — {fact_sales.count()} rows")
 
 # ══════════════════════════════════════════════════════════
-# GOLD 2: fact_user_behavior — Conversion funnel
+# GOLD 2: fact_user_behavior — Conversion funnel (optional)
 # ══════════════════════════════════════════════════════════
-fact_user_behavior = (
-    fact_events
-    .groupBy("user_id", "event_date")
-    .agg(
-        F.sum(F.when(F.col("event_type") == "view", 1).otherwise(0)).alias("views"),
-        F.sum(F.when(F.col("event_type") == "click", 1).otherwise(0)).alias("clicks"),
-        F.sum(F.when(F.col("event_type") == "add_to_cart", 1).otherwise(0)).alias("add_to_carts"),
-        F.sum(F.when(F.col("event_type") == "purchase", 1).otherwise(0)).alias("purchases"),
-        F.sum(F.when(F.col("event_type") == "search", 1).otherwise(0)).alias("searches"),
-        F.countDistinct("session_id").alias("sessions"),
+if fact_events is not None:
+    fact_user_behavior = (
+        fact_events
+        .groupBy("user_id", "event_date")
+        .agg(
+            F.sum(F.when(F.col("event_type") == "view", 1).otherwise(0)).alias("views"),
+            F.sum(F.when(F.col("event_type") == "click", 1).otherwise(0)).alias("clicks"),
+            F.sum(F.when(F.col("event_type") == "add_to_cart", 1).otherwise(0)).alias("add_to_carts"),
+            F.sum(F.when(F.col("event_type") == "purchase", 1).otherwise(0)).alias("purchases"),
+            F.sum(F.when(F.col("event_type") == "search", 1).otherwise(0)).alias("searches"),
+            F.countDistinct("session_id").alias("sessions"),
+        )
     )
-)
 
-fact_user_behavior.writeTo("nessie.gold.fact_user_behavior").using("iceberg").createOrReplace()
-print(f"Gold: fact_user_behavior — {fact_user_behavior.count()} rows")
+    fact_user_behavior.writeTo("nessie.gold.fact_user_behavior").using("iceberg").createOrReplace()
+    print(f"Gold: fact_user_behavior — {fact_user_behavior.count()} rows")
+else:
+    print("Gold: fact_user_behavior — SKIPPED (no silver data)")
 
 # ══════════════════════════════════════════════════════════
 # GOLD 3: dim_products — Enriched current product dimension
@@ -98,21 +116,24 @@ gold_products.writeTo("nessie.gold.dim_products").using("iceberg").createOrRepla
 print(f"Gold: dim_products — {gold_products.count()} rows")
 
 # ══════════════════════════════════════════════════════════
-# GOLD 4: agg_inventory_daily — Stock levels & turnover
+# GOLD 4: agg_inventory_daily — Stock levels & turnover (optional)
 # ══════════════════════════════════════════════════════════
-agg_inventory = (
-    fact_inventory
-    .groupBy("product_id", "movement_date")
-    .agg(
-        F.sum(F.when(F.col("movement_type") == "restock", F.col("quantity")).otherwise(0)).alias("restocked"),
-        F.sum(F.when(F.col("movement_type") == "sale", F.abs(F.col("quantity"))).otherwise(0)).alias("sold"),
-        F.sum(F.when(F.col("movement_type") == "return", F.col("quantity")).otherwise(0)).alias("returned"),
-        F.sum("quantity").alias("net_movement"),
+if fact_inventory is not None:
+    agg_inventory = (
+        fact_inventory
+        .groupBy("product_id", "movement_date")
+        .agg(
+            F.sum(F.when(F.col("movement_type") == "restock", F.col("quantity")).otherwise(0)).alias("restocked"),
+            F.sum(F.when(F.col("movement_type") == "sale", F.abs(F.col("quantity"))).otherwise(0)).alias("sold"),
+            F.sum(F.when(F.col("movement_type") == "return", F.col("quantity")).otherwise(0)).alias("returned"),
+            F.sum("quantity").alias("net_movement"),
+        )
     )
-)
 
-agg_inventory.writeTo("nessie.gold.agg_inventory_daily").using("iceberg").createOrReplace()
-print(f"Gold: agg_inventory_daily — {agg_inventory.count()} rows")
+    agg_inventory.writeTo("nessie.gold.agg_inventory_daily").using("iceberg").createOrReplace()
+    print(f"Gold: agg_inventory_daily — {agg_inventory.count()} rows")
+else:
+    print("Gold: agg_inventory_daily — SKIPPED (no silver data)")
 
 # ══════════════════════════════════════════════════════════
 # GOLD 5: agg_cohort_retention — User cohorts & LTV

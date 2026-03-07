@@ -14,13 +14,28 @@ spark = (
     .getOrCreate()
 )
 
-# ── Read Bronze Tables ──
+# Ensure Silver namespace exists in Nessie catalog
+spark.sql("CREATE NAMESPACE IF NOT EXISTS nessie.silver")
+
+
+def try_load(table_path):
+    """Try to load an Iceberg table, return None if it doesn't exist."""
+    try:
+        return spark.read.format("iceberg").load(table_path)
+    except Exception as e:
+        print(f"Skipping {table_path}: {e}")
+        return None
+
+
+# ── Read Bronze Tables (core — required) ──
 users = spark.read.format("iceberg").load("nessie.bronze.users")
 products = spark.read.format("iceberg").load("nessie.bronze.products")
 orders = spark.read.format("iceberg").load("nessie.bronze.orders")
 order_items = spark.read.format("iceberg").load("nessie.bronze.order_items")
-user_events = spark.read.format("iceberg").load("nessie.bronze.user_events")
-inventory = spark.read.format("iceberg").load("nessie.bronze.inventory_movements")
+
+# ── Read Bronze Tables (optional — may not have data yet) ──
+user_events = try_load("nessie.bronze.user_events")
+inventory = try_load("nessie.bronze.inventory_movements")
 
 # ── SCD Type 2 for Products ──
 # Track changes over time: valid_from / valid_to windows
@@ -72,27 +87,33 @@ users_clean = (
 users_clean.writeTo("nessie.silver.dim_users").using("iceberg").createOrReplace()
 print(f"Silver: dim_users — {users_clean.count()} rows")
 
-# ── Silver: User Events cleansed ──
-events_clean = (
-    user_events
-    .filter(F.col("event_type").isNotNull())
-    .withColumn("event_date", F.to_date("created_at"))
-    .withColumn("event_hour", F.hour("created_at"))
-    .drop("_cdc_timestamp", "_ingested_at", "_partition_date")
-)
+# ── Silver: User Events cleansed (optional) ──
+if user_events is not None:
+    events_clean = (
+        user_events
+        .filter(F.col("event_type").isNotNull())
+        .withColumn("event_date", F.to_date("created_at"))
+        .withColumn("event_hour", F.hour("created_at"))
+        .drop("_cdc_timestamp", "_ingested_at", "_partition_date")
+    )
 
-events_clean.writeTo("nessie.silver.fact_user_events").using("iceberg").partitionedBy(F.days("event_date")).createOrReplace()
-print(f"Silver: fact_user_events — {events_clean.count()} rows")
+    events_clean.writeTo("nessie.silver.fact_user_events").using("iceberg").partitionedBy(F.days("event_date")).createOrReplace()
+    print(f"Silver: fact_user_events — {events_clean.count()} rows")
+else:
+    print("Silver: fact_user_events — SKIPPED (no bronze data)")
 
-# ── Silver: Inventory cleansed ──
-inventory_clean = (
-    inventory
-    .withColumn("movement_date", F.to_date("created_at"))
-    .drop("_cdc_timestamp", "_ingested_at", "_partition_date")
-)
+# ── Silver: Inventory cleansed (optional) ──
+if inventory is not None:
+    inventory_clean = (
+        inventory
+        .withColumn("movement_date", F.to_date("created_at"))
+        .drop("_cdc_timestamp", "_ingested_at", "_partition_date")
+    )
 
-inventory_clean.writeTo("nessie.silver.fact_inventory").using("iceberg").createOrReplace()
-print(f"Silver: fact_inventory — {inventory_clean.count()} rows")
+    inventory_clean.writeTo("nessie.silver.fact_inventory").using("iceberg").createOrReplace()
+    print(f"Silver: fact_inventory — {inventory_clean.count()} rows")
+else:
+    print("Silver: fact_inventory — SKIPPED (no bronze data)")
 
 print("Bronze → Silver complete.")
 spark.stop()

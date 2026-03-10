@@ -7,6 +7,7 @@ Run: spark-submit --master spark://spark-master:7077 /opt/spark-jobs/bronze_to_s
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 from pyspark.sql.window import Window
+from pyspark.sql.types import StructType
 
 spark = (
     SparkSession.builder
@@ -27,6 +28,56 @@ def try_load(table_path):
         return None
 
 
+def normalize_debezium_envelope(df, table_name):
+    """Flatten Debezium payload variants: payload.after.* or payload.*."""
+    if df is None:
+        return None
+
+    if "payload" not in df.columns:
+        return df
+
+    payload_field = next((field for field in df.schema.fields if field.name == "payload"), None)
+    if payload_field is None or not isinstance(payload_field.dataType, StructType):
+        return df
+
+    payload_struct = payload_field.dataType
+    after_field = next((field for field in payload_struct.fields if field.name == "after"), None)
+    if after_field is not None and isinstance(after_field.dataType, StructType):
+        payload_columns = [field.name for field in after_field.dataType.fields]
+        payload_projection = "payload.after"
+    else:
+        payload_columns = [field.name for field in payload_struct.fields]
+        payload_projection = "payload"
+
+    if not payload_columns:
+        return df
+
+    metadata_columns = [
+        (
+            F.col("_cdc_timestamp")
+            if "_cdc_timestamp" in df.columns
+            else (F.col("payload.ts_ms").alias("_cdc_timestamp") if "ts_ms" in payload_columns else F.lit(None).cast("long").alias("_cdc_timestamp"))
+        ),
+        F.col("_ingested_at") if "_ingested_at" in df.columns else F.current_timestamp().alias("_ingested_at"),
+        F.col("_partition_date") if "_partition_date" in df.columns else F.current_date().alias("_partition_date"),
+    ]
+
+    normalized = df.select(
+        *[F.col(f"{payload_projection}.{column}").alias(column) for column in payload_columns],
+        *metadata_columns,
+    )
+    non_empty_after = None
+    for column in payload_columns:
+        condition = F.col(column).isNotNull()
+        non_empty_after = condition if non_empty_after is None else (non_empty_after | condition)
+
+    if non_empty_after is not None:
+        normalized = normalized.filter(non_empty_after)
+
+    print(f"Normalized Debezium envelope for {table_name}")
+    return normalized
+
+
 # ── Read Bronze Tables (core — required) ──
 users = spark.read.format("iceberg").load("nessie.bronze.users")
 products = spark.read.format("iceberg").load("nessie.bronze.products")
@@ -36,6 +87,14 @@ order_items = spark.read.format("iceberg").load("nessie.bronze.order_items")
 # ── Read Bronze Tables (optional — may not have data yet) ──
 user_events = try_load("nessie.bronze.user_events")
 inventory = try_load("nessie.bronze.inventory_movements")
+
+users = normalize_debezium_envelope(users, "users")
+products = normalize_debezium_envelope(products, "products")
+orders = normalize_debezium_envelope(orders, "orders")
+order_items = normalize_debezium_envelope(order_items, "order_items")
+
+user_events = normalize_debezium_envelope(user_events, "user_events")
+inventory = normalize_debezium_envelope(inventory, "inventory_movements")
 
 # ── SCD Type 2 for Products ──
 # Track changes over time: valid_from / valid_to windows
@@ -61,14 +120,17 @@ print(f"Silver: dim_products_history — {products_scd2.count()} rows")
 # ── Silver Fact: Order Items enriched ──
 fact_order_items = (
     order_items
-    .join(orders.select("order_id", "user_id", "order_dow", "order_hour", "created_at"), "order_id", "left")
+    .join(
+        orders.select("order_id", "user_id", "order_dow", "order_hour", F.col("created_at").alias("order_date")),
+        "order_id",
+        "left"
+    )
     .join(
         products.select("product_id", "product_name", "aisle_id", "department_id", "price"),
         "product_id",
         "left",
     )
     .withColumn("line_total", F.col("unit_price") * F.col("quantity"))
-    .withColumnRenamed("created_at", "order_date")
     .drop("_cdc_timestamp", "_ingested_at", "_partition_date")
 )
 

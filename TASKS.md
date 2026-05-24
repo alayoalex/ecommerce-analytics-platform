@@ -65,7 +65,10 @@ Airflow (4 DAGs)
 
 Streamlit (4 dashboards)
 
-- Sales Overview, Conversion Funnel, Inventory Health, Customer Cohorts
+- Sales Overview
+- Conversion Funnel
+- Inventory Health
+- Customer Cohorts
 - ~~Lee de PostgreSQL~~ → ahora lee de Gold Iceberg con fallback a PostgreSQL
 
 Seed.py
@@ -85,15 +88,15 @@ Patrones clave ya implementados
 
 # Próximos pasos
 
-Paso 1: Correr el seed.py
+[X] Paso 1: Correr el seed.py
 
 Poblar PostgreSQL con los datos de Instacart (~3M orders, 200K+ productos). Sin esto, nada funciona downstream.
 
-Paso 2: Verificar el pipeline CDC completo
+[X] Paso 2: Verificar el pipeline CDC completo
 
 PostgreSQL → Debezium → Kafka → MinIO (raw). Registrar el conector Debezium y confirmar que los topics de Kafka se están llenando.
 
-Paso 3: Correr el pipeline Spark (Medallion)
+[X] Paso 3: Correr el pipeline Spark (Medallion)
 
 raw → bronze → silver → gold. Esto poblará las tablas Iceberg y activará el badge verde en Streamlit.
 

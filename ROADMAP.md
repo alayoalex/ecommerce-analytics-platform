@@ -2,26 +2,26 @@ El objetivo de este proyecto es replicar los problemas que resuelven las BigTech
 
 Hasta ahora ya el setup está instalado completo. Los próximos pasos que he identificado son los siguientes:
 
-1. Correr el seed.py script
-2. Revisar si streamlit está cargando los datos desde la base de datos postgres o desde el datalake en la capa gold
-3. Nessie en el docker-compose.yml (línea 209-217) está configurado con almacenamiento IN_MEMORY, lo cual está bien para desarrollo pero no persiste el catálogo entre reinicios.
+1. [X] Correr el seed.py script
+2. [X] Revisar si streamlit está cargando los datos desde la base de datos postgres o desde el datalake en la capa gold
+3. [X] Nessie en el docker-compose.yml (línea 209-217) está configurado con almacenamiento IN_MEMORY, lo cual está bien para desarrollo pero no persiste el catálogo entre reinicios.
 4. Entender cada aspecto de la arquitectura:
-   1. Frontend React
-   2. Backend FastAPI
-   3. Database Postgresql
-   4. Debezium
-   5. Spark and PySpark
-   6. Minio (S3)
-   7. Nessie
-   8. Airflow
-   9. Kafka
-   10. Streamlit
+   1. [X] Frontend React
+   2. [X] Backend FastAPI
+   3. [X] Database Postgresql
+   4. [x] Debezium
+   5. [X] Spark and PySpark
+   6. [X] Minio (S3)
+   7. [X] Nessie
+   8. [X] Airflow
+   9. [x] Kafka
+   10. [X] Streamlit
 
 Además de lo anterior, la idea es que con este proyecto pueda:
 
 1. Practicar los patrones en primer lugar antes que las herramientas específicas.
    1. diseñar schemas star/snowflake
-   2. implementar slowly changing dimensions
+   2. implementar slowly changing dimensions de tipo 2 (SCD2)
    3. manejar late-arriving data
    4. idempotencia en pipelines
    5. data quality checks

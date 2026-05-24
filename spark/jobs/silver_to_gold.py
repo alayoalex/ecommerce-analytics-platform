@@ -48,18 +48,19 @@ fact_inventory = try_load("nessie.silver.fact_inventory")
 fact_sales = (
     fact_orders
     .withColumn("sale_date", F.to_date("order_date"))
-    .groupBy("sale_date", "product_id", "product_name", "department_id", "aisle_id")
+    .groupBy("sale_date", "product_id", "department_id", "aisle_id")
     .agg(
+        F.first("product_name", ignorenulls=True).alias("product_name"),
         F.sum("line_total").alias("revenue"),
         F.sum("quantity").alias("units_sold"),
-        F.countDistinct("order_id").alias("order_count"),
-        F.countDistinct("user_id").alias("unique_buyers"),
+        F.approx_count_distinct("order_id", rsd=0.02).alias("order_count"),
+        F.approx_count_distinct("user_id", rsd=0.02).alias("unique_buyers"),
         F.avg("unit_price").alias("avg_price"),
     )
 )
 
 fact_sales.writeTo("nessie.gold.fact_sales").using("iceberg").partitionedBy(F.months("sale_date")).createOrReplace()
-print(f"Gold: fact_sales — {fact_sales.count()} rows")
+print("Gold: fact_sales — write complete")
 
 # ══════════════════════════════════════════════════════════
 # GOLD 2: fact_user_behavior — Conversion funnel (optional)
@@ -79,7 +80,7 @@ if fact_events is not None:
     )
 
     fact_user_behavior.writeTo("nessie.gold.fact_user_behavior").using("iceberg").createOrReplace()
-    print(f"Gold: fact_user_behavior — {fact_user_behavior.count()} rows")
+    print("Gold: fact_user_behavior — write complete")
 else:
     print("Gold: fact_user_behavior — SKIPPED (no silver data)")
 
@@ -113,7 +114,7 @@ gold_products = (
 )
 
 gold_products.writeTo("nessie.gold.dim_products").using("iceberg").createOrReplace()
-print(f"Gold: dim_products — {gold_products.count()} rows")
+print("Gold: dim_products — write complete")
 
 # ══════════════════════════════════════════════════════════
 # GOLD 4: agg_inventory_daily — Stock levels & turnover (optional)
@@ -131,7 +132,7 @@ if fact_inventory is not None:
     )
 
     agg_inventory.writeTo("nessie.gold.agg_inventory_daily").using("iceberg").createOrReplace()
-    print(f"Gold: agg_inventory_daily — {agg_inventory.count()} rows")
+    print("Gold: agg_inventory_daily — write complete")
 else:
     print("Gold: agg_inventory_daily — SKIPPED (no silver data)")
 
@@ -168,7 +169,7 @@ agg_cohort = (
 )
 
 agg_cohort.writeTo("nessie.gold.agg_cohort_retention").using("iceberg").createOrReplace()
-print(f"Gold: agg_cohort_retention — {agg_cohort.count()} rows")
+print("Gold: agg_cohort_retention — write complete")
 
 print("Silver → Gold complete.")
 spark.stop()

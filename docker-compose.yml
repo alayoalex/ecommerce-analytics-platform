@@ -10,7 +10,7 @@ x-spark-common: &spark-common
     dockerfile: Dockerfile
   environment: &spark-env
     SPARK_MASTER: spark://spark-master:7077
-    SPARK_WORKER_MEMORY: 2G
+    SPARK_WORKER_MEMORY: 4G
     SPARK_WORKER_CORES: 2
     AWS_ACCESS_KEY_ID: minioadmin
     AWS_SECRET_ACCESS_KEY: minioadmin

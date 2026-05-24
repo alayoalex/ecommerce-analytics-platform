@@ -7,7 +7,10 @@ Chains: Raw→Bronze → Bronze→Silver (sequential dependency).
 from datetime import datetime, timedelta
 
 from airflow import DAG
+from airflow.datasets import Dataset
 from airflow.operators.bash import BashOperator
+
+SILVER_READY_DATASET = Dataset("ecommerce://silver/ready")
 
 default_args = {
     "owner": "data-engineering",
@@ -19,9 +22,8 @@ default_args = {
 
 ICEBERG_PACKAGES = ",".join([
     "org.apache.iceberg:iceberg-spark-runtime-3.5_2.12:1.5.2",
+    "org.apache.iceberg:iceberg-aws-bundle:1.5.2",
     "org.projectnessie.nessie-integrations:nessie-spark-extensions-3.5_2.12:0.77.1",
-    "org.apache.hadoop:hadoop-aws:3.3.4",
-    "software.amazon.awssdk:bundle:2.24.8",
 ])
 
 SPARK_SUBMIT = (
@@ -53,6 +55,7 @@ with DAG(
     bronze_to_silver = BashOperator(
         task_id="bronze_to_silver",
         bash_command=f"{SPARK_SUBMIT} /opt/spark-jobs/bronze_to_silver.py",
+        outlets=[SILVER_READY_DATASET],
     )
 
     raw_to_bronze >> bronze_to_silver

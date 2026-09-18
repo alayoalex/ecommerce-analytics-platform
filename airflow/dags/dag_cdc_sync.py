@@ -55,7 +55,7 @@ CDC_CONNECTOR_CONFIG = {
     "config": {
         "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
         "database.hostname": "postgres",
-        "database.port": "5432",
+        "database.port": "5433",
         "database.user": "ecommerce",
         "database.password": "ecommerce",
         "database.dbname": "ecommerce",

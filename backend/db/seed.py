@@ -31,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
-DATABASE_URL = os.getenv("DATABASE_URL", "postgresql+asyncpg://ecommerce:ecommerce@localhost:5432/ecommerce")
+DATABASE_URL = os.getenv("DATABASE_URL", "postgresql+asyncpg://ecommerce:ecommerce@localhost:5433/ecommerce")
 DATASETS_DIR = Path(os.getenv("DATASETS_DIR", "/app/datasets"))
 
 

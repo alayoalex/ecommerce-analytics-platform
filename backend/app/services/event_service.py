@@ -15,16 +15,28 @@ _kafka_producer: AIOKafkaProducer | None = None
 
 
 async def init_kafka_producer() -> None:
+    """Start the Kafka producer, if Kafka is configured.
+
+    Kafka only runs under the `streaming` compose profile, so an empty
+    KAFKA_BOOTSTRAP_SERVERS means "core-only stack": skip it quietly.
+    """
     global _kafka_producer
+    if not settings.kafka_bootstrap_servers:
+        logger.info("KAFKA_BOOTSTRAP_SERVERS is empty — event streaming disabled")
+        _kafka_producer = None
+        return
+
+    producer = AIOKafkaProducer(
+        bootstrap_servers=settings.kafka_bootstrap_servers,
+        value_serializer=lambda v: json.dumps(v).encode("utf-8"),
+    )
     try:
-        _kafka_producer = AIOKafkaProducer(
-            bootstrap_servers=settings.kafka_bootstrap_servers,
-            value_serializer=lambda v: json.dumps(v).encode("utf-8"),
-        )
-        await _kafka_producer.start()
+        await producer.start()
+        _kafka_producer = producer
         logger.info("Kafka producer started")
     except Exception as e:
         logger.warning(f"Kafka producer failed to start (non-fatal): {e}")
+        await producer.stop()  # release the client so asyncio does not warn
         _kafka_producer = None
 
 

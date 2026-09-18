@@ -15,7 +15,7 @@ NESSIE_URI = os.getenv("NESSIE_URI", "http://nessie:19120/api/v1")
 S3_ENDPOINT = os.getenv("S3_ENDPOINT", "http://minio:9000")
 AWS_ACCESS_KEY_ID = os.getenv("AWS_ACCESS_KEY_ID", "minioadmin")
 AWS_SECRET_ACCESS_KEY = os.getenv("AWS_SECRET_ACCESS_KEY", "minioadmin")
-POSTGRES_URL = os.getenv("POSTGRES_URL", "postgresql://ecommerce:ecommerce@postgres:5432/ecommerce")
+POSTGRES_URL = os.getenv("POSTGRES_URL", "postgresql://ecommerce:ecommerce@postgres:5433/ecommerce")
 
 
 @lru_cache(maxsize=1)

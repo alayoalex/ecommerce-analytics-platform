@@ -48,6 +48,40 @@ def find_datasets_dir() -> Path:
     raise FileNotFoundError(f"No datasets directory with CSV files found. Tried: {[str(c) for c in candidates]}")
 
 
+_OPENERS = (
+    "an everyday favourite in our catalog.",
+    "a reliable pick for the weekly shop.",
+    "one of our most-added items.",
+    "a quality choice at a fair price.",
+)
+
+_CLOSERS = (
+    " Quality-checked before dispatch, with free returns within 30 days.",
+    " Stocked fresh and dispatched the same day you order.",
+    " Backed by our satisfaction guarantee on every order.",
+)
+
+
+def _build_description(product_id: int, product_name: str, aisle: str | None, dept: str | None) -> str:
+    """Mirror of backend/db/populate_product_content.sql so re-seeding matches."""
+    aisle = aisle if aisle not in (None, "missing", "other") else None
+    dept = dept if dept not in (None, "missing", "other") else None
+
+    if aisle and dept:
+        placement = f" Found in the {aisle} aisle of our {dept} department."
+    elif aisle:
+        placement = f" Found in the {aisle} aisle."
+    elif dept:
+        placement = f" Part of our {dept} department."
+    else:
+        placement = ""
+
+    return (
+        f"{product_name} — {_OPENERS[product_id % 4]}"
+        f"{placement}{_CLOSERS[product_id % 3]}"
+    )
+
+
 def transform_instacart_data(datasets_path: Path) -> dict[str, pd.DataFrame]:
     """Read Instacart CSVs and return DataFrames mapped to our database schema."""
 
@@ -57,6 +91,21 @@ def transform_instacart_data(datasets_path: Path) -> dict[str, pd.DataFrame]:
     products_df = pd.read_csv(datasets_path / "products.csv")
     products_df["price"] = products_df["product_id"].apply(lambda pid: round(random.uniform(0.99, 29.99), 2))
     products_df["stock_quantity"] = products_df["product_id"].apply(lambda pid: random.randint(10, 100))
+
+    # Catalog content the Instacart CSVs do not provide: a generated image served
+    # by the backend, and a description composed from the aisle/department names.
+    aisle_names = aisles_df.set_index("aisle_id")["aisle"].str.lower().to_dict()
+    dept_names = departments_df.set_index("department_id")["department"].str.lower().to_dict()
+    products_df["image_url"] = "/api/products/" + products_df["product_id"].astype(str) + "/image"
+    products_df["description"] = [
+        _build_description(pid, name, aisle_names.get(aid), dept_names.get(did))
+        for pid, name, aid, did in zip(
+            products_df["product_id"],
+            products_df["product_name"],
+            products_df["aisle_id"],
+            products_df["department_id"],
+        )
+    ]
 
     orders_df = pd.read_csv(datasets_path / "orders.csv")
     orders_df = orders_df.rename(columns={
@@ -86,7 +135,7 @@ def transform_instacart_data(datasets_path: Path) -> dict[str, pd.DataFrame]:
     return {
         "departments": departments_df,
         "aisles": aisles_df,
-        "products": products_df[["product_id", "product_name", "aisle_id", "department_id", "price", "stock_quantity"]],
+        "products": products_df[["product_id", "product_name", "aisle_id", "department_id", "price", "stock_quantity", "image_url", "description"]],
         "users": users_df,
         "orders": orders_df[["order_id", "user_id", "order_number", "order_dow", "order_hour", "days_since_prior", "status", "total_amount"]],
         "order_items": order_items_df[["order_id", "product_id", "add_to_cart_order", "reordered", "quantity", "unit_price"]],

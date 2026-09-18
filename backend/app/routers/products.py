@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_db
@@ -10,6 +11,7 @@ from app.schemas.product import (
     ProductResponse,
 )
 from app.services import product_service
+from app.services.product_image import render_product_svg
 
 router = APIRouter(prefix="/products", tags=["Products"])
 
@@ -58,3 +60,18 @@ async def get_product(product_id: int, db: AsyncSession = Depends(get_db)):
     if product.department_rel:
         detail.department = DepartmentResponse.model_validate(product.department_rel)
     return detail
+
+
+@router.get("/{product_id}/image", include_in_schema=False)
+async def get_product_image(product_id: int, db: AsyncSession = Depends(get_db)):
+    """Deterministic generated placeholder image for a product."""
+    product = await product_service.get_product_by_id(db, product_id)
+    if not product:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
+
+    svg = render_product_svg(product.product_id, product.product_name, product.department_id)
+    return Response(
+        content=svg,
+        media_type="image/svg+xml",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )

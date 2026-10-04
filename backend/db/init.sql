@@ -167,17 +167,6 @@ CREATE INDEX idx_inventory_type ON inventory_movements(movement_type);
 CREATE INDEX idx_inventory_created ON inventory_movements(created_at DESC);
 
 -- ============================================================
--- PUBLICATION for Debezium CDC
--- ============================================================
-CREATE PUBLICATION dbz_publication FOR TABLE
-    users,
-    products,
-    orders,
-    order_items,
-    user_events,
-    inventory_movements;
-
--- ============================================================
 -- Updated_at trigger function
 -- ============================================================
 CREATE OR REPLACE FUNCTION update_updated_at_column()

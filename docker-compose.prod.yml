@@ -38,37 +38,10 @@ services:
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2
 
   # ============================================================
-  # Servicios internos: sin puertos publicados al host
+  # PostgreSQL: sin puerto publicado al host (el seed se ejecuta dentro del contenedor)
   # ============================================================
   postgres:
     ports: !reset []
-
-  kafka:
-    ports: !reset []
-
-  debezium:
-    ports: !reset []
-
-  nessie:
-    ports: !reset []
-
-  spark-master:
-    # Solo la UI de Spark queda accesible, y únicamente desde localhost
-    ports: !override
-      - "127.0.0.1:8080:8080"
-
-  airflow-webserver:
-    # Solo localhost: acceder vía túnel SSH (ssh -L 8082:localhost:8082 ...)
-    ports: !override
-      - "127.0.0.1:8082:8080"
-
-  streamlit:
-    ports: !override
-      - "127.0.0.1:8501:8501"
-
-  minio:
-    ports: !override
-      - "127.0.0.1:9001:9001"
 
 networks:
   mizpa-network:

@@ -58,8 +58,7 @@ export default function Layout() {
 
       {/* Footer */}
       <footer className="bg-gray-100 border-t py-6 text-center text-sm text-gray-500">
-        E-Commerce Analytics Platform &mdash; Built with FastAPI + React +
-        Spark
+        E-Commerce Analytics Platform &mdash; Built with FastAPI + React
       </footer>
     </div>
   );

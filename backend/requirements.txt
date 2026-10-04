@@ -17,8 +17,6 @@ python-jose[cryptography]==3.3.0
 bcrypt==5.0.0
 python-multipart==0.0.20
 
-# Kafka
-aiokafka==0.12.0
 
 # CSV processing (for seed script)
 pandas==2.2.3

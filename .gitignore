@@ -20,4 +20,3 @@ __pycache__/
 *.ipynb_checkpoints
 *.swp
 *.swo
-spark/conf/spark-defaults.conf

@@ -10,9 +10,6 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_expiration_minutes: int = 1440  # 24 hours
 
-    # Kafka
-    kafka_bootstrap_servers: str = "localhost:9092"
-
     # CORS
     cors_origins: str = "http://localhost:3000"
 

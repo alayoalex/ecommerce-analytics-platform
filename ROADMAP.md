@@ -1,3 +1,5 @@
+> **Nota (octubre 2026):** el data pipeline (Debezium, Kafka, MinIO, Nessie, Spark, Airflow y Streamlit) se eliminó del repo en `7fca129`. Los ítems 4.4 a 4.10 y los pasos 2 y 3 describen esa infraestructura y ya no corresponden al código actual; quedan en el historial de git. Los patrones de la sección 1 siguen siendo el objetivo de aprendizaje, pero necesitarán un nuevo punto de partida (por ejemplo, un pipeline batch sobre el dump de PostgreSQL).
+
 El objetivo de este proyecto es replicar los problemas que resuelven las BigTech como modelado de datos, pipelines complejos, data quality, orquestación y optimización de queries, de modo que pueda practicar localmente el trabajo diario de un Data Engineer y prepararme para entrevistas.
 
 Hasta ahora ya el setup está instalado completo. Los próximos pasos que he identificado son los siguientes:

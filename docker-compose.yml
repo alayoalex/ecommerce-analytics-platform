@@ -1,8 +1,20 @@
 # docker-compose.yml
 # 🏪 E-Commerce Analytics Platform — Full Stack + Data Pipeline
 # ================================================================
-
-version: "3.9"
+#
+# Default (no profile): only the core app — frontend + backend + postgres.
+#     docker compose up -d
+#
+# The data-pipeline services are behind profiles, start them on demand:
+#     docker compose --profile streaming  up -d   # zookeeper, kafka, debezium
+#     docker compose --profile lake       up -d   # minio, nessie
+#     docker compose --profile spark      up -d   # spark master + workers
+#     docker compose --profile airflow    up -d   # airflow init/web/scheduler
+#     docker compose --profile dashboards up -d   # streamlit
+#     docker compose --profile full       up -d   # everything
+#
+# PostgreSQL listens on 5433 (host 5432 is used by a local install).
+# ================================================================
 
 x-spark-common: &spark-common
   build:
@@ -48,14 +60,14 @@ services:
     ports:
       - "8000:8000"
     environment:
-      DATABASE_URL: postgresql+asyncpg://ecommerce:ecommerce@postgres:5432/ecommerce
+      DATABASE_URL: postgresql+asyncpg://ecommerce:ecommerce@postgres:5433/ecommerce
       JWT_SECRET: super-secret-key-change-in-prod
-      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      # Empty by default (core stack has no Kafka). Set KAFKA_BOOTSTRAP_SERVERS
+      # to kafka:29092 in .env when running the `streaming` profile.
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-}
       CORS_ORIGINS: http://localhost:3000
     depends_on:
       postgres:
-        condition: service_healthy
-      kafka:
         condition: service_healthy
     volumes:
       - ./backend:/app
@@ -71,16 +83,21 @@ services:
   # ============================================================
   postgres:
     image: postgres:16-alpine
+    # Host 5432 is taken by a local PostgreSQL install, so this instance
+    # listens on 5433 both inside the container and on the host (one port
+    # number everywhere: no host/container mapping to keep in mind).
     ports:
-      - "5432:5432"
+      - "5433:5433"
     environment:
       POSTGRES_DB: ecommerce
       POSTGRES_USER: ecommerce
       POSTGRES_PASSWORD: ecommerce
+      PGPORT: 5433
       # Enable logical replication for Debezium CDC
       POSTGRES_INITDB_ARGS: "--data-checksums"
     command: >
       postgres
+      -c port=5433
       -c wal_level=logical
       -c max_replication_slots=4
       -c max_wal_senders=4
@@ -89,7 +106,7 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./backend/db/init.sql:/docker-entrypoint-initdb.d/01-init.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ecommerce"]
+      test: ["CMD-SHELL", "pg_isready -U ecommerce -p 5433"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -101,6 +118,7 @@ services:
   # 📬 Apache Kafka + Zookeeper
   # ============================================================
   zookeeper:
+    profiles: [streaming, full]
     image: confluentinc/cp-zookeeper:7.6.0
     environment:
       ZOOKEEPER_CLIENT_PORT: 2181
@@ -112,6 +130,7 @@ services:
     restart: unless-stopped
 
   kafka:
+    profiles: [streaming, full]
     image: confluentinc/cp-kafka:7.6.0
     ports:
       - "9092:9092"
@@ -142,6 +161,7 @@ services:
   # 🔄 Debezium — CDC Connector for PostgreSQL
   # ============================================================
   debezium:
+    profiles: [streaming, full]
     build:
       context: ./infra/debezium
       dockerfile: Dockerfile
@@ -174,6 +194,7 @@ services:
   # 🪣 MinIO — S3-Compatible Object Storage
   # ============================================================
   minio:
+    profiles: [lake, full]
     image: minio/minio:latest
     ports:
       - "9000:9000"   # API
@@ -195,6 +216,7 @@ services:
 
   # MinIO bucket initialization
   minio-init:
+    profiles: [lake, full]
     image: minio/mc:latest
     depends_on:
       minio:
@@ -217,6 +239,7 @@ services:
   # 🌿 Nessie — Iceberg REST Catalog (Git-like for data)
   # ============================================================
   nessie:
+    profiles: [lake, full]
     image: ghcr.io/projectnessie/nessie:latest
     ports:
       - "19120:19120"
@@ -224,7 +247,7 @@ services:
       # Persist catalog in PostgreSQL instead of IN_MEMORY
       NESSIE_VERSION_STORE_TYPE: JDBC2
       NESSIE_VERSION_STORE_PERSIST_JDBC_DATASOURCE: postgresql
-      QUARKUS_DATASOURCE_POSTGRESQL_JDBC_URL: jdbc:postgresql://postgres:5432/nessiecatalog
+      QUARKUS_DATASOURCE_POSTGRESQL_JDBC_URL: jdbc:postgresql://postgres:5433/nessiecatalog
       QUARKUS_DATASOURCE_POSTGRESQL_USERNAME: ecommerce
       QUARKUS_DATASOURCE_POSTGRESQL_PASSWORD: ecommerce
     depends_on:
@@ -238,6 +261,7 @@ services:
   # ⚙️ Apache Spark 3.5 — Master + Workers
   # ============================================================
   spark-master:
+    profiles: [spark, full]
     build:
       context: ./spark
       dockerfile: Dockerfile
@@ -258,12 +282,14 @@ services:
     restart: unless-stopped
 
   spark-worker-1:
+    profiles: [spark, full]
     <<: *spark-common
     command: /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077
     depends_on:
       - spark-master
 
   spark-worker-2:
+    profiles: [spark, full]
     <<: *spark-common
     command: /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077
     depends_on:
@@ -273,13 +299,14 @@ services:
   # 🎼 Apache Airflow 2.8 — Orchestration
   # ============================================================
   airflow-init:
+    profiles: [airflow, full]
     build:
       context: ./airflow
       dockerfile: Dockerfile
     entrypoint: ["/bin/bash", "-c", "airflow db init && airflow users create --username admin --password admin --firstname Admin --lastname User --role Admin --email admin@localhost"]
     environment: &airflow-env
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
-      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://ecommerce:ecommerce@postgres:5432/ecommerce
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://ecommerce:ecommerce@postgres:5433/ecommerce
       AIRFLOW__CORE__FERNET_KEY: ""
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
       AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
@@ -302,6 +329,7 @@ services:
       - ecommerce-net
 
   airflow-webserver:
+    profiles: [airflow, full]
     build:
       context: ./airflow
       dockerfile: Dockerfile
@@ -322,6 +350,7 @@ services:
     restart: unless-stopped
 
   airflow-scheduler:
+    profiles: [airflow, full]
     build:
       context: ./airflow
       dockerfile: Dockerfile
@@ -343,6 +372,7 @@ services:
   # 📊 Streamlit — Dashboards
   # ============================================================
   streamlit:
+    profiles: [dashboards, full]
     build:
       context: ./streamlit
       dockerfile: Dockerfile
@@ -353,7 +383,7 @@ services:
       S3_ENDPOINT: http://minio:9000
       AWS_ACCESS_KEY_ID: minioadmin
       AWS_SECRET_ACCESS_KEY: minioadmin
-      POSTGRES_URL: postgresql://ecommerce:ecommerce@postgres:5432/ecommerce
+      POSTGRES_URL: postgresql://ecommerce:ecommerce@postgres:5433/ecommerce
     depends_on:
       - nessie
       - minio

@@ -223,13 +223,39 @@ ecommerce-analytics-platform/
 
 ---
 
+## Cómo levantar el stack
+
+Por defecto `docker compose up` levanta **solo el core**: frontend, backend y PostgreSQL.
+El resto del pipeline vive detrás de *profiles* y se levanta bajo demanda.
+
+```bash
+# Core: frontend (3000) + backend (8000) + postgres (5433)
+docker compose up -d
+
+# Cargar el dataset de Instacart en PostgreSQL
+docker compose exec backend python db/seed.py
+
+# Servicios opcionales del pipeline
+docker compose --profile streaming  up -d   # zookeeper, kafka, debezium
+docker compose --profile lake       up -d   # minio, nessie
+docker compose --profile spark      up -d   # spark master + workers
+docker compose --profile airflow    up -d   # airflow
+docker compose --profile dashboards up -d   # streamlit
+docker compose --profile full       up -d   # todo
+```
+
+> **PostgreSQL escucha en el 5433** (dentro del contenedor y en el host), porque el
+> 5432 del host suele estar ocupado por una instalación local de PostgreSQL.
+
+---
+
 ## Puertos de Acceso
 
 | Servicio | URL | Credenciales |
 |---|---|---|
 | Frontend (React) | `http://localhost:3000` | — |
 | Backend (FastAPI) | `http://localhost:8000/docs` | — |
-| PostgreSQL | `localhost:5432` | ecommerce / ecommerce |
+| PostgreSQL | `localhost:5433` | ecommerce / ecommerce |
 | Kafka | `localhost:9092` | — |
 | Debezium | `http://localhost:8083` | — |
 | MinIO Console | `http://localhost:9001` | minioadmin / minioadmin |

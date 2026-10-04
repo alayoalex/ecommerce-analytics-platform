@@ -1,12 +1,28 @@
+import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { useProductDetail } from "../hooks/useProducts";
-import { useCart } from "../hooks/useCart";
+import { useCart } from "../context/CartContext";
 import EventTracker from "../components/EventTracker";
 
 export default function ProductDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { product, loading } = useProductDetail(id ? Number(id) : null);
   const { addToCart } = useCart();
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState(false);
+  const [imageFailed, setImageFailed] = useState(false);
+
+  const handleAdd = async () => {
+    if (!product) return;
+    setAdding(true);
+    try {
+      await addToCart(product.product_id);
+      setAdded(true);
+      window.setTimeout(() => setAdded(false), 1500);
+    } finally {
+      setAdding(false);
+    }
+  };
 
   if (loading)
     return <div className="text-center py-12 text-gray-400">Loading...</div>;
@@ -18,12 +34,21 @@ export default function ProductDetailPage() {
       <EventTracker eventType="view" productId={product.product_id} />
 
       <div className="grid md:grid-cols-2 gap-8">
-        {/* Image placeholder */}
-        <div className="bg-gradient-to-br from-blue-50 to-indigo-100 rounded-xl h-80 flex items-center justify-center">
-          <span className="text-8xl opacity-20">
-            {product.product_name.charAt(0).toUpperCase()}
-          </span>
-        </div>
+        {/* Product image */}
+        {product.image_url && !imageFailed ? (
+          <img
+            src={product.image_url}
+            alt={product.product_name}
+            onError={() => setImageFailed(true)}
+            className="rounded-xl h-80 w-full object-cover bg-gray-50"
+          />
+        ) : (
+          <div className="bg-gradient-to-br from-blue-50 to-indigo-100 rounded-xl h-80 flex items-center justify-center">
+            <span className="text-8xl opacity-20">
+              {product.product_name.charAt(0).toUpperCase()}
+            </span>
+          </div>
+        )}
 
         {/* Details */}
         <div>
@@ -53,15 +78,24 @@ export default function ProductDetailPage() {
           </p>
 
           <button
-            onClick={() => addToCart(product.product_id)}
-            disabled={product.stock_quantity === 0}
-            className="w-full bg-primary-600 text-white py-3 rounded-lg hover:bg-primary-700 disabled:bg-gray-300 transition-colors"
+            onClick={handleAdd}
+            disabled={product.stock_quantity === 0 || adding}
+            className={`w-full py-3 rounded-lg transition-colors text-white ${
+              added
+                ? "bg-green-600"
+                : "bg-primary-600 hover:bg-primary-700 disabled:bg-gray-300"
+            }`}
           >
-            Add to Cart
+            {added ? "Added to cart ✓" : adding ? "Adding..." : "Add to Cart"}
           </button>
 
           {product.description && (
-            <p className="mt-6 text-gray-600">{product.description}</p>
+            <div className="mt-6 border-t pt-4">
+              <h2 className="text-sm font-semibold text-gray-700 mb-1">
+                About this product
+              </h2>
+              <p className="text-gray-600">{product.description}</p>
+            </div>
           )}
         </div>
       </div>

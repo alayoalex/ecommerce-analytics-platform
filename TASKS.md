@@ -1,6 +1,6 @@
 # Arquitectura completa (13 servicios Docker)
 
-Browser → React (3000) → FastAPI (8000) → PostgreSQL (5432)
+Browser → React (3000) → FastAPI (8000) → PostgreSQL (5433)
                                                 ↓ (WAL/CDC)
                                             Debezium (8083)
                                                 ↓

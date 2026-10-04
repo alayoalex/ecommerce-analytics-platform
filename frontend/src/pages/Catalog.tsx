@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useDepartments, useProducts } from "../hooks/useProducts";
-import { useCart } from "../hooks/useCart";
+import { useCart } from "../context/CartContext";
 import { trackSearch } from "../services/eventTracker";
 import ProductCard from "../components/ProductCard";
 

@@ -16,7 +16,7 @@ st.set_page_config(
 )
 
 # Shared connection config
-POSTGRES_URL = os.getenv("POSTGRES_URL", "postgresql://ecommerce:ecommerce@localhost:5432/ecommerce")
+POSTGRES_URL = os.getenv("POSTGRES_URL", "postgresql://ecommerce:ecommerce@localhost:5433/ecommerce")
 NESSIE_URI = os.getenv("NESSIE_URI", "http://localhost:19120/api/v1")
 S3_ENDPOINT = os.getenv("S3_ENDPOINT", "http://localhost:9000")
 

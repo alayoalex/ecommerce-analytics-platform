@@ -105,6 +105,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./backend/db/init.sql:/docker-entrypoint-initdb.d/01-init.sql
+      - ./backend/db/02-nessie-db.sql:/docker-entrypoint-initdb.d/02-nessie-db.sql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ecommerce -p 5433"]
       interval: 5s
@@ -267,7 +268,6 @@ services:
       dockerfile: Dockerfile
     ports:
       - "8080:8080"   # Spark UI
-      - "7077:7077"   # Spark Master
     environment:
       AWS_ACCESS_KEY_ID: minioadmin
       AWS_SECRET_ACCESS_KEY: minioadmin

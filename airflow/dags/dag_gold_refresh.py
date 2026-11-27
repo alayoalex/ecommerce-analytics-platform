@@ -11,6 +11,7 @@ from airflow.datasets import Dataset
 from airflow.operators.bash import BashOperator
 
 SILVER_READY_DATASET = Dataset("ecommerce://silver/ready")
+GOLD_READY_DATASET = Dataset("ecommerce://gold/ready")
 
 default_args = {
     "owner": "data-engineering",
@@ -63,4 +64,5 @@ with DAG(
     silver_to_gold = BashOperator(
         task_id="silver_to_gold",
         bash_command=f"{SPARK_SUBMIT} /opt/spark-jobs/silver_to_gold.py",
+        outlets=[GOLD_READY_DATASET],
     )

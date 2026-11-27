@@ -7,8 +7,10 @@ Checks: row counts, null ratios, value ranges, freshness.
 from datetime import datetime, timedelta
 
 from airflow import DAG
+from airflow.datasets import Dataset
 from airflow.operators.python import PythonOperator
-from airflow.sensors.external_task import ExternalTaskSensor
+
+GOLD_READY_DATASET = Dataset("ecommerce://gold/ready")
 
 default_args = {
     "owner": "data-engineering",
@@ -53,20 +55,11 @@ with DAG(
     dag_id="dag_data_quality",
     default_args=default_args,
     description="Post-transform data quality checks on Gold tables",
-    schedule_interval="0 5 * * *",
+    schedule=[GOLD_READY_DATASET],
     start_date=datetime(2024, 1, 1),
     catchup=False,
     tags=["quality", "validation"],
 ) as dag:
-
-    wait_for_gold = ExternalTaskSensor(
-        task_id="wait_for_gold",
-        external_dag_id="dag_gold_refresh",
-        external_task_id="silver_to_gold",
-        timeout=3600,
-        poke_interval=60,
-        mode="reschedule",
-    )
 
     quality_checks = []
     gold_tables = [
@@ -84,5 +77,3 @@ with DAG(
             op_kwargs={"table_name": table_name, "min_rows": min_rows},
         )
         quality_checks.append(task)
-
-    wait_for_gold >> quality_checks

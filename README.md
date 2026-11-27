@@ -232,8 +232,11 @@ El resto del pipeline vive detrás de *profiles* y se levanta bajo demanda.
 # Core: frontend (3000) + backend (8000) + postgres (5433)
 docker compose up -d
 
-# Cargar el dataset de Instacart en PostgreSQL
-docker compose exec backend python db/seed.py
+# Simulador de tráfico: catálogo una vez, luego órdenes/eventos/inventario "en goteo"
+docker compose exec backend python db/seed.py bootstrap
+docker compose exec backend python db/seed.py stream          # ~3 órdenes cada 5 s (Ctrl+C para parar)
+docker compose exec backend python db/seed.py stream --orders-per-tick 10 --interval 1 --max-orders 2000
+docker compose exec backend python db/seed.py reset --yes     # vacía lo transaccional, conserva el catálogo
 
 # Servicios opcionales del pipeline
 docker compose --profile streaming  up -d   # zookeeper, kafka, debezium

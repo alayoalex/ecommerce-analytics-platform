@@ -28,6 +28,10 @@ Examples:
     # start from a clean slate
     python db/seed.py reset --yes && python db/seed.py stream
 
+    # history instead of "all today": signups and orders spread over the last 120 days
+    # (gives the Gold cohort-retention table several cohort months to show)
+    python db/seed.py stream --orders-per-tick 10 --interval 1 --max-orders 2000 --backfill-days 120
+
 What one simulated order writes (one transaction per order, so Debezium sees a
 steady trickle of small changes rather than one giant commit):
     users            (created the first time a customer shows up)
@@ -255,9 +259,11 @@ async def bootstrap_catalog(session: AsyncSession, seed: int) -> None:
 # ----------------------------------------------------------------------------
 
 class Simulator:
-    def __init__(self, session_maker: async_sessionmaker[AsyncSession], rng: random.Random):
+    def __init__(self, session_maker: async_sessionmaker[AsyncSession], rng: random.Random,
+                 backfill_days: int = 0):
         self.session_maker = session_maker
         self.rng = rng
+        self.backfill_days = backfill_days
         # Hashing is slow by design; every simulated customer shares one hash.
         self.password_hash = _bcrypt.hashpw(b"password123", _bcrypt.gensalt()).decode("utf-8")
         self.products: dict[int, dict] = {}
@@ -302,9 +308,24 @@ class Simulator:
                 {"order_id": order["order_id"], "quantity": it["quantity"]})
         return events
 
+    def _signup_and_order_time(self, user_id: int) -> tuple[datetime, datetime]:
+        """(signup time, time of this order).
+
+        Without --backfill-days everything happens "now". With it, each customer gets a
+        stable signup moment somewhere in the past N days (derived from the user id, so
+        every one of their orders agrees on it), and each order lands between signup and
+        now. That spreads users over several signup dates / cohort months, which a purely
+        real-time stream can't do.
+        """
+        now = datetime.now(timezone.utc)
+        if not self.backfill_days:
+            return now, now
+        signup = now - timedelta(days=self.backfill_days * random.Random(user_id).random())
+        return signup, signup + (now - signup) * self.rng.random()
+
     async def insert_order(self, order: dict) -> bool:
         """Write one order and everything it causes, in a single transaction."""
-        now = datetime.now(timezone.utc)
+        signup, now = self._signup_and_order_time(order["user_id"])
         items = []
         for it in order["items"]:
             product = self.products.get(it["product_id"])
@@ -324,10 +345,10 @@ class Simulator:
         async with self.session_maker() as session:
             async with session.begin():
                 await session.execute(text(
-                    "INSERT INTO users (id, email, hashed_password, full_name) "
-                    "VALUES (:id, :email, :pw, :name) ON CONFLICT DO NOTHING"
+                    "INSERT INTO users (id, email, hashed_password, full_name, created_at, updated_at) "
+                    "VALUES (:id, :email, :pw, :name, :signup, :signup) ON CONFLICT DO NOTHING"
                 ), {"id": order["user_id"], "email": f"user_{order['user_id']}@example.com",
-                    "pw": self.password_hash, "name": f"User {order['user_id']}"})
+                    "pw": self.password_hash, "name": f"User {order['user_id']}", "signup": signup})
 
                 await session.execute(text(
                     "INSERT INTO orders (order_id, user_id, order_number, order_dow, order_hour, "
@@ -442,7 +463,7 @@ async def cmd_stream(session_maker: async_sessionmaker[AsyncSession], args: argp
         )
         return
 
-    sim = Simulator(session_maker, random.Random(args.seed))
+    sim = Simulator(session_maker, random.Random(args.seed), args.backfill_days)
     await sim.load_products()
     await sim.run(pool, args.orders_per_tick, args.interval, args.max_orders)
 
@@ -470,6 +491,9 @@ def parse_args() -> argparse.Namespace:
     stream.add_argument("--interval", type=float, default=5.0, help="seconds between ticks (default 5)")
     stream.add_argument("--max-orders", type=int, default=0, help="stop after N orders (0 = whole pool)")
     stream.add_argument("--pool", type=int, default=20_000, help="orders sampled from the dataset (default 20000)")
+    stream.add_argument("--backfill-days", type=int, default=0,
+                        help="spread customer signups and their orders over the past N days instead of "
+                             "stamping everything 'now' (e.g. 120 gives several monthly cohorts)")
 
     reset = sub.add_parser("reset", help="empty users/orders/events/inventory; keep the catalog")
     reset.add_argument("--yes", action="store_true", help="skip the confirmation prompt")

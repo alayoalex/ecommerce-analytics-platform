@@ -42,6 +42,8 @@ SPARK_SUBMIT = (
     "--conf spark.sql.adaptive.enabled=true "
     "--conf spark.sql.shuffle.partitions=8 "
     "--conf spark.default.parallelism=2 "
+    # Executors SIGSEGV'd (exit 134) on the dim_products write; trace pointed at Iceberg's shaded Arrow
+    "--conf spark.sql.iceberg.vectorization.enabled=false "
     "--conf spark.network.timeout=600s "
     "--conf spark.executor.heartbeatInterval=60s "
     "--conf spark.pyspark.python=/opt/conda/bin/python "

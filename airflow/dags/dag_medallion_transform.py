@@ -38,6 +38,9 @@ SPARK_SUBMIT = (
     "--conf spark.pyspark.python=/opt/conda/bin/python "
     "--conf spark.pyspark.driver.python=python3 "
     f"--packages {ICEBERG_PACKAGES} "
+    # 280MB jar is mounted locally (airflow/jars) because Maven downloads of it kept failing
+    "--exclude-packages com.amazonaws:aws-java-sdk-bundle "
+    "--jars /opt/spark-extra-jars/aws-java-sdk-bundle-1.12.262.jar "
 )
 
 with DAG(

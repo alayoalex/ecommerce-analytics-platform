@@ -62,6 +62,9 @@ CDC_CONNECTOR_CONFIG = {
         "database.server.name": "ecommerce",
         "table.include.list": "public.users,public.products,public.orders,public.order_items,public.user_events,public.inventory_movements",
         "plugin.name": "pgoutput",
+        # NUMERIC columns (price, unit_price, total_amount) are base64 bytes by default
+        # ("precise" mode); Spark then reads them as strings and every revenue turns to null.
+        "decimal.handling.mode": "double",
         "slot.name": "debezium_slot",
         "publication.name": "dbz_publication",
         "topic.prefix": "ecommerce",

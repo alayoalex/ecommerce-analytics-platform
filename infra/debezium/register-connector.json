@@ -10,6 +10,7 @@
     "database.server.name": "ecommerce",
     "table.include.list": "public.users,public.products,public.orders,public.order_items,public.user_events,public.inventory_movements",
     "plugin.name": "pgoutput",
+    "decimal.handling.mode": "double",
     "slot.name": "debezium_slot",
     "publication.name": "dbz_publication",
     "topic.prefix": "ecommerce",

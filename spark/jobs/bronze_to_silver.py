@@ -118,15 +118,30 @@ products_scd2.writeTo("nessie.silver.dim_products_history").using("iceberg").cre
 print(f"Silver: dim_products_history — {products_scd2.count()} rows")
 
 # ── Silver Fact: Order Items enriched ──
+# Bronze keeps every CDC version of a row (orders: pending + completed; products: one per stock
+# change). Joining against all versions multiplies each order item by (#order versions x
+# #product versions), so join against the latest version only.
+def latest_version(df, key, *order_by):
+    w = Window.partitionBy(key).orderBy(*order_by)
+    return df.withColumn("_rn", F.row_number().over(w)).filter(F.col("_rn") == 1).drop("_rn")
+
+
+orders_latest = latest_version(
+    orders, "order_id",
+    F.col("updated_at").desc_nulls_last(),
+    F.when(F.col("status") == "completed", 1).otherwise(0).desc(),  # tie-break: completed wins
+)
+products_latest = latest_version(products, "product_id", F.col("updated_at").desc_nulls_last())
+
 fact_order_items = (
     order_items
     .join(
-        orders.select("order_id", "user_id", "order_dow", "order_hour", F.col("created_at").alias("order_date")),
+        orders_latest.select("order_id", "user_id", "order_dow", "order_hour", F.col("created_at").alias("order_date")),
         "order_id",
         "left"
     )
     .join(
-        products.select("product_id", "product_name", "aisle_id", "department_id", "price"),
+        products_latest.select("product_id", "product_name", "aisle_id", "department_id", "price"),
         "product_id",
         "left",
     )

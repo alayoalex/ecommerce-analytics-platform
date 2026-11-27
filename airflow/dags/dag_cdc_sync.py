@@ -88,7 +88,9 @@ S3_SINK_CONNECTOR_CONFIG = {
         "value.converter.schemas.enable": "false",
         "partitioner.class": "io.confluent.connect.storage.partitioner.DefaultPartitioner",
         "flush.size": "1000",
-        "rotate.interval.ms": "60000",
+        # wall-clock commit; rotate.interval.ms is ignored with DefaultPartitioner,
+        # so tables under flush.size (1000) rows were never written to MinIO
+        "rotate.schedule.interval.ms": "60000",
         "timezone": "UTC",
     },
 }
